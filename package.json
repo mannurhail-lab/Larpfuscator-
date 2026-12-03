@@ -1,0 +1,27 @@
+{
+  "name": "larpfuscator",
+  "version": "1.0.0",
+  "description": "Larpfuscator - Luau (Roblox) / Lua 5.1 obfuscator. JavaScript port of the PSU obfuscator pipeline: bytecode IR -> obfuscation passes -> embedded Lua VM output.",
+  "type": "module",
+  "main": "src/obfuscator.js",
+  "bin": {
+    "larpfuscator": "cli.js"
+  },
+  "scripts": {
+    "test": "node test/run.js"
+  },
+  "keywords": [
+    "luau",
+    "roblox",
+    "lua",
+    "obfuscator",
+    "vm"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "fengari": "^0.1.4"
+  }
+}
