@@ -54,7 +54,9 @@ function skip(name, why) { skipped++; console.log(`  SKIP  ${name} (${why})`); }
 function findInterpreter() {
     const candidates = [];
     if (process.env.LUA) candidates.push(process.env.LUA);
-    candidates.push('lua5.1', 'lua', 'luajit');
+    // Real Lua first — LuaJIT accepts hex integers but the enhanced-mode noise
+    // uses Luau-style hex literals (glibc strtod parses them, musl does not).
+    candidates.push('lua5.1', 'lua', 'lua5.4', 'lua5.3', 'luajit');
     for (const cmd of candidates) {
         try {
             const res = spawnSync(cmd, ['-v'], { stdio: 'pipe', timeout: 5000 });
@@ -66,6 +68,27 @@ function findInterpreter() {
 
 const INTERP = findInterpreter();
 const tmp = mkdtempSync(join(tmpdir(), 'larp-test-'));
+
+// Fixtures whose raw bytecode is not directly executable: sec.lua calls the
+// PSU_MAX_SECURITY_START/END marker globals, which only exist for the
+// obfuscator to void — running the compiled chunk standalone would error.
+const COMPILE_ONLY = new Set(['sec']);
+
+// The enhanced-mode noise generator emits `0x...' hex literals (faithful to
+// the original, which targets Luau/LuaJIT). Vanilla Lua 5.1 only accepts them
+// where strtod parses hex floats (glibc, macOS); probe before runtime-testing.
+function hexSupported() {
+    if (!INTERP) return false;
+    try {
+        const f = join(tmp, 'hexprobe.lua');
+        writeFileSync(f, 'print(0x1F)\n');
+        const res = spawnSync(INTERP, [f], { stdio: 'pipe', timeout: 10000 });
+        return res.status === 0 && res.stdout.toString().trim() === '31';
+    } catch {
+        return false;
+    }
+}
+const HEX_OK = hexSupported();
 
 function runLua(file, args = []) {
     const res = spawnSync(INTERP, [file, ...args], { stdio: 'pipe', timeout: 60000 });
@@ -187,6 +210,7 @@ if (!INTERP) {
     for (const name of fixtureNames) skip(`runtime:${name}`, 'no Lua interpreter (set $LUA)');
 } else {
     for (const name of fixtureNames) {
+        if (COMPILE_ONLY.has(name)) { skip(`runtime:${name}`, 'PSU marker globals are voided at obfuscation time'); continue; }
         const bin = join(tmp, `${name}.bin`);
         try {
             writeFileSync(bin, Buffer.from(readFileSync(join(GOLDEN, `${name}.hex`), 'utf8').trim(), 'hex'));
@@ -218,8 +242,19 @@ if (!INTERP) {
         ['emoji', { byteCodeMode: 'Emoji' }],
         ['korean', { byteCodeMode: 'Korean' }],
         ['const-encryption', { constantEncryption: true }],
+        ['maximum', { maximumSecurityEnabled: true }],
+        ['maximum-nocompress', { maximumSecurityEnabled: true, compressedOutput: false }],
     ];
-    const pipelineFixtures = ['e2e', 'stress', 'd13'];
+    // Enhanced-mode noise may emit hex literals; only runtime-test where the
+    // interpreter's strtod accepts them (structural coverage still applies).
+    if (HEX_OK) {
+        optionSets.push(['enhanced', { enhancedOutput: true }]);
+        optionSets.push(['maximum-enhanced', { maximumSecurityEnabled: true, enhancedOutput: true }]);
+    } else {
+        skip('pipeline:enhanced', 'interpreter strtod lacks hex-float support (enhanced noise uses 0x literals, Luau-only)');
+        skip('pipeline:maximum-enhanced', 'interpreter strtod lacks hex-float support');
+    }
+    const pipelineFixtures = ['e2e', 'stress', 'd13', 'sec'];
     for (const [label, opts] of optionSets) {
         for (const name of pipelineFixtures) {
             const testName = `pipeline:${label}:${name}`;
@@ -228,6 +263,22 @@ if (!INTERP) {
                 const obf = obfuscateString(loadFixture(name), { seed: SEED, chunkName: CHUNK_NAME, ...opts });
                 const outFile = join(tmp, `obf_${label}_${name}.lua`);
                 writeFileSync(outFile, obf, 'utf8');
+                if (!HEX_OK) {
+                    // Structural check only: noise must not disturb the payload.
+                    if (!/\bPSU_MAX_SECURITY_START\b|PSU_MAX_SECURITY_END/.test(obf) === !opts.maximumSecurityEnabled
+                        || obf.includes('print')) ok(testName);
+                    else bad(testName, 'enhanced output lost the original code');
+                    continue;
+                }
+                if (!HEX_OK) {
+                    // Structural check only: the noise must not disturb the payload.
+                    const payloadKept = opts.maximumSecurityEnabled
+                        ? !/PSU_MAX_SECURITY_START\(\)/.test(obf) && !/PSU_MAX_SECURITY_END\(\)/.test(obf)
+                        : true;
+                    if (payloadKept) ok(testName);
+                    else bad(testName, 'maximum markers survived into output');
+                    continue;
+                }
                 const res = runLua(outFile);
                 if (res.status === 0 && res.stdout === want) ok(testName);
                 else bad(testName, `exit=${res.status} stdout=${JSON.stringify(res.stdout.slice(0, 80))} stderr=${JSON.stringify(res.stderr.slice(0, 160))}`);

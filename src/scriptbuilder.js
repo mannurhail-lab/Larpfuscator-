@@ -18,6 +18,7 @@ import {
 } from './context.js';
 import { serialize } from './serializer.js';
 import { rng } from './rng.js';
+import { generateRandomFile, varArgSpam } from './luagenerator.js';
 import {
     shuffle, random, getIndexList, getIndexListNoBrackets,
     integerToString, finalReplaceStrings,
@@ -837,6 +838,22 @@ local Mode = ${toExpr('#')}; local function _R(...) return ({...}), Select(Mode,
             this.functions = this.expandNumberStatements(this.functions);
         }
 
+        // C# defines `Calculate' only inside the !CompressedOutput branch, but
+        // GenerateVM's FormatEnum emits Calculate(...) calls in BOTH modes when
+        // maximum security is on — the original's compressed+maximum output dies
+        // at runtime with "attempt to call global 'Calculate' (a nil value)".
+        // Emit the definition in compressed mode too (from the same builder-level
+        // NumberEquations the call sites use) so --maximum works in default mode.
+        if (this.settings.maximumSecurityEnabled && this.settings.compressedOutput) {
+            this.variables += 'local function Calculate(Index, Value, ...)';
+            const calcPairs = [...this.numberEquations.entries()];
+            calcPairs.forEach((pair, i) => {
+                this.variables += `if (Index == ${pair[0]}) then return (${pair[1].writeStatement()});`;
+                if (i < calcPairs.length - 1) this.variables += 'else';
+            });
+            this.variables += ' end; end;';
+        }
+
         // CalculateVM is always emitted (RegisterMutation handlers reference it).
         this.variables += 'local function CalculateVM(Index, Value, ...)';
         const ctxPairs = [...ctx.numberEquations.entries()];
@@ -874,7 +891,49 @@ local Mode = ${toExpr('#')}; local function _R(...) return ({...}), Select(Mode,
         source = finalReplaceStrings(source);
         source = source.replace('PSU_BYTECODE', ctx.byteCode).replace('PSU_FORMAT_TABLE', ctx.formatTable || '');
 
+        // ---- Enhanced noise substitution (PremiumScriptBuilder.GenerateCode) ----
+        // Each PSU_LUA_GENERATION placeholder is replaced by a randomly chosen
+        // noise wrapper (or nothing), exactly like the C# regex loop.
+        if (this.settings.enhancedOutput) {
+            let searchPosition = 0;
+            const placeholder = 'PSU_LUA_GENERATION';
+            while (searchPosition < source.length) {
+                const idx = source.indexOf(placeholder, searchPosition);
+                if (idx === -1) break;
+                const replacement = this.generateCode();
+                source = source.slice(0, idx) + replacement + source.slice(idx + placeholder.length);
+                searchPosition = idx + replacement.length;
+            }
+        }
+
+        // ---- Maximum-security marker stripping ----
+        // The original runs the assembled source through Loretta's
+        // VMFormattedLuaCodeSerializer, whose VisitFunctionCall drops calls to
+        // PSU_MAX_SECURITY_START/END entirely (it also wraps ~1/3 of calls in
+        // PSU_CALL(...) and rewrites operators via the PSU_* helper defs).
+        // Porting that whole AST formatter is out of scope; the marker-drop —
+        // the part that decides whether the output even loads — is reproduced
+        // with an exact-substring removal (the markers only ever appear as the
+        // standalone calls this builder emits). The PSU_CALL/operator-wrapper
+        // layer is intentionally skipped.
+        if (this.settings.maximumSecurityEnabled) {
+            source = source.split('PSU_MAX_SECURITY_START()').join('');
+            source = source.split('PSU_MAX_SECURITY_END()').join('');
+        }
+
         return source;
+    }
+
+    // PremiumScriptBuilder.GenerateCode(): random noise wrapper substituted
+    // for each PSU_LUA_GENERATION placeholder in enhanced mode.
+    generateCode() {
+        if (!this.settings.enhancedOutput) return '';
+        switch (rng.nextInt(0, 3)) {
+            case 1: return ` do local function _(...) ${generateRandomFile(1, 1)} end; end; `;
+            case 0: return ` do local function _(...) ${varArgSpam(1, 1)} end; end; `;
+            case 2: return '';
+        }
+        return '';
     }
 }
 
