@@ -93,7 +93,35 @@ export function runPolymorphismPass(rootProto, superOperators, rng, options) {
         }
     }
 
-    // 4. Urutan virtual opcodes untuk binary-search dispatch tree di VM (diurutkan menaik)
+    // 4. Injeksi Decoy VM Handlers (handler palsu di dispatch tree untuk membingungkan devirtualizer)
+    const decoyCount = options.decoyHandlers
+        ? Math.min(options.maxDecoyHandlers ?? 8, Math.max(0, idPool.length - sortedBaseOps.length))
+        : 0;
+    let decoyHandlerCount = 0;
+
+    if (options.randomizeOpcodes && decoyCount > 0) {
+        const startIdx = sortedBaseOps.length;
+        for (let i = 0; i < decoyCount; i++) {
+            const decoyVop = idPool[startIdx + i];
+            const decoyBiases = {
+                a: rng.int(-511, 511),
+                b: rng.int(-511, 511),
+                c: rng.int(-511, 511),
+                d: 0,
+                e: 0,
+                f: 0,
+            };
+            operandBiases.set(decoyVop, decoyBiases);
+            reverseOpcodeMap.set(decoyVop, {
+                kind: 'decoy',
+                variant: rng.int(0, 5),
+                biases: decoyBiases,
+            });
+            decoyHandlerCount++;
+        }
+    }
+
+    // 5. Urutan virtual opcodes untuk binary-search dispatch tree di VM (diurutkan menaik)
     const activeVirtualOps = Array.from(reverseOpcodeMap.keys()).sort((a, b) => a - b);
 
     return {
@@ -101,5 +129,6 @@ export function runPolymorphismPass(rootProto, superOperators, rng, options) {
         reverseOpcodeMap,
         operandBiases,
         activeVirtualOps,
+        decoyHandlerCount,
     };
 }

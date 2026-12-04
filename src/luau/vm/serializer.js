@@ -137,7 +137,7 @@ function encryptPayloadStream(plainBytes, keyBytes) {
 export function serializeBundle(bundle) {
     const rng = new SeededRng((bundle.seed ^ 0xa5a55a5a) >>> 0);
     const { proto, profile } = bundle;
-    const { constantCipher, antiTamper } = profile;
+    const { constantCipher, opcodeCipher, antiTamper } = profile;
 
     // 1. Tag tipe konstanta diacak per build (4 nilai unik dalam 1..250)
     const tagPool = [];
@@ -187,8 +187,14 @@ export function serializeBundle(bundle) {
 
         // Instructions
         bodyWriter.writeVarint(p.code.length);
-        for (const ins of p.code) {
-            bodyWriter.writeByte(ins.op);
+        for (let pc = 0; pc < p.code.length; pc++) {
+            const ins = p.code[pc];
+            let opByte = ins.op & 0xff;
+            if (opcodeCipher && opcodeCipher.enabled) {
+                const mask = ((pc + 1) * opcodeCipher.k1 + p.id * opcodeCipher.k3 + opcodeCipher.k2) & 0xff;
+                opByte = (opByte ^ mask) & 0xff;
+            }
+            bodyWriter.writeByte(opByte);
             bodyWriter.writeSignedVarint(ins.a);
             bodyWriter.writeSignedVarint(ins.b);
             bodyWriter.writeSignedVarint(ins.c);
@@ -225,8 +231,31 @@ export function serializeBundle(bundle) {
     frameWriter.writeVarint(checksum);
     frameWriter.writeBytes(bodyBytes);
 
-    // 5. Enkripsi seluruh stream dengan bytecodeKey
-    const encryptedBytes = encryptPayloadStream(frameWriter.bytes, antiTamper.bytecodeKey);
+    // 5. Enkripsi seluruh stream dengan bytecodeKey (Layer 1)
+    let encryptedBytes = encryptPayloadStream(frameWriter.bytes, antiTamper.bytecodeKey);
+
+    // 5b. Tier 3 Layer 2 Envelope: Block Transposition + Modular Substitution
+    const layer2Cipher = profile.layer2Cipher;
+    if (layer2Cipher && layer2Cipher.enabled) {
+        const out = encryptedBytes.slice();
+        const bs = layer2Cipher.blockSize;
+        for (let b = 0; b + bs <= out.length; b += bs) {
+            let l = b;
+            let r = b + bs - 1;
+            while (l < r) {
+                const tmp = out[l];
+                out[l] = out[r];
+                out[r] = tmp;
+                l++;
+                r--;
+            }
+        }
+        const { xorSalt, mul, add } = layer2Cipher;
+        for (let i = 0; i < out.length; i++) {
+            out[i] = (((out[i] + ((i * mul + add) & 0xff)) & 0xff) ^ xorSalt) & 0xff;
+        }
+        encryptedBytes = out;
+    }
 
     // 6. Acak alfabet Base64 khusus untuk build ini
     const alphabet = rng.shuffle(BASE64_STD.split('')).join('');

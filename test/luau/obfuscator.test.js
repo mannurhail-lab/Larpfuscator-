@@ -442,13 +442,53 @@ test('Individual protection toggles can be disabled cleanly', () => {
         fakeConstants: 0,
         shuffleConstants: false,
         encryptStrings: false,
+        lazyStrings: false,
         superOperators: false,
         randomizeOpcodes: false,
+        dynamicOpcodes: false,
+        decoyHandlers: false,
+        mutateHandlers: false,
         encodeOperands: false,
         antiHook: false,
+        antiBeautify: false,
     });
     assert.deepEqual(runProtectedBundle(bundle), [15]);
     assert.equal(bundle.stats.blocksShuffled, 0);
     assert.equal(bundle.stats.fakeConstantsAdded, 0);
     assert.equal(bundle.stats.superOpCount, 0);
+    assert.equal(bundle.stats.decoyHandlerCount, 0);
+    assert.equal(bundle.profile.opcodeCipher.enabled, false);
+});
+
+test('Tier 1 pipeline: decoy VM handlers & PC-dependent opcode cipher metadata', () => {
+    const bundle = protect('local x = 1\nlocal y = 2\nreturn x + y', {
+        seed: 4242,
+        decoyHandlers: true,
+        maxDecoyHandlers: 8,
+        dynamicOpcodes: true,
+        lazyStrings: true,
+        mutateHandlers: true,
+    });
+
+    // 1. Decoy handlers terbuat dan unik dari virtual opcode asli
+    assert.ok(bundle.stats.decoyHandlerCount > 0, 'Should generate decoy VM handlers');
+    const allEntries = Array.from(bundle.profile.reverseOpcodeMap.entries());
+    const decoys = allEntries.filter(([, d]) => d.kind === 'decoy');
+    assert.equal(decoys.length, bundle.stats.decoyHandlerCount);
+
+    const realOps = new Set(
+        allEntries.filter(([, d]) => d.kind !== 'decoy').map(([vop]) => vop)
+    );
+    for (const [vop] of decoys) {
+        assert.equal(realOps.has(vop), false, 'Decoy virtualOp must not collide with real ops');
+    }
+
+    // 2. Opcode cipher aktif dengan parameter rolling non-trivial
+    assert.equal(bundle.profile.opcodeCipher.enabled, true);
+    assert.ok((bundle.profile.opcodeCipher.k1 & 1) === 1, 'k1 should be odd for full period mod 256');
+    assert.ok(bundle.profile.opcodeCipher.k2 >= 1 && bundle.profile.opcodeCipher.k2 <= 255);
+    assert.ok((bundle.profile.opcodeCipher.k3 & 1) === 1, 'k3 should be odd');
+
+    // 3. Semantik tetap 100% akurat
+    assert.deepEqual(runProtectedBundle(bundle), [3]);
 });
