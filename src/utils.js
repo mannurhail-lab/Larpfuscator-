@@ -107,7 +107,7 @@ export const VMStrings = [
     'please do not deobfuscate this, thank you',
     'another one bites the dust',
     'IIiIIiillIiiIIIiiii :troll:',
-    'PSU|161027525v21222B11273172751L275102731327523d27f22I27f21o26o24Y21J1827F1X27f1r27F23823a26w1... oh wait',
+    'LRF|161027525v21222B11273172751L275102731327523d27f22I27f21o26o24Y21J1827F1X27f1r27F23823a26w1... oh wait',
 ];
 
 // ---------------------------------------------------------------------------

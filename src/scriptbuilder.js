@@ -681,7 +681,7 @@ local function Wrap(Chunk, UpValues, Environment, ...)
         const mode = this.settings.byteCodeMode;
 
         if (mode === 'Default' || !ByteCodeModes[mode] || !ByteCodeModes[mode].glyph) {
-            byteString = '"PSU|' + byteString + '"';
+            byteString = '"LRF|' + byteString + '"';
         } else {
             const modeDef = ByteCodeModes[mode];
             pattern = modeDef.pattern;
@@ -695,7 +695,7 @@ local function Wrap(Chunk, UpValues, Environment, ...)
                 byteString = byteString.split(BASE36[i]).join(glyph);
                 byteCodeFormattingTable += `["${glyph}"]="${BASE36[i]}";`;
             }
-            byteString = '[=[PSU|' + byteString + ']=]';
+            byteString = '[=[LRF|' + byteString + ']=]';
         }
 
         ctx.byteCode = byteString;
@@ -786,8 +786,8 @@ local PrimaryXORKey = (${ctx.initialPrimaryXORKey});
 
 ${this.getLuaGeneration()}
 
-local F = (#TEXT + 165); local G, Dictionary = ({}), ({}); for H = 0, F - 1 do local Value = Character(H); G[H] = Value; Dictionary[H] = Value; Dictionary[Value] = H; end;
-local ByteString, Position = (function(ByteString) local X, Y, Z = Byte(ByteString, 1, 3); if ((X + Y + Z) ~= 248) then PrimaryXORKey = PrimaryXORKey + ${rng.nextInt(0, 256)}; F = F + ${rng.nextInt(0, 256)}; end; ByteString = SubString(ByteString, 5); ${byteCodeFormattingTable} local C, D, E = (""), (""), ({}); local I = 1; local function K() local L = ToNumber(SubString(ByteString, I, I), 36); I = I + 1; local M = ToNumber(SubString(ByteString, I, I + L - 1), 36); I = I + L; return (M); end; C = Dictionary[K()]; E[1] = C; while (I < #ByteString) do local N = K(); if G[N] then D = G[N]; else D = C .. SubString(C, 1, 1); end; G[F] = C .. SubString(D, 1, 1); E[#E + 1], C, F = D, D, F + 1; end; return (Concatenate(E)); end)(PSU_BYTECODE), (#TEXT - 90);`;
+local F = (math.max(#TEXT + 165, 256)); local G, Dictionary = ({}), ({}); for H = 0, F - 1 do local Value = Character(H); G[H] = Value; Dictionary[H] = Value; Dictionary[Value] = H; end;
+local ByteString, Position = (function(ByteString) local X, Y, Z = Byte(ByteString, 1, 3); if ((X + Y + Z) ~= 228) then PrimaryXORKey = PrimaryXORKey + ${rng.nextInt(0, 256)}; F = F + ${rng.nextInt(0, 256)}; end; ByteString = SubString(ByteString, 5); ${byteCodeFormattingTable} local C, D, E = (""), (""), ({}); local I = 1; local function K() local L = ToNumber(SubString(ByteString, I, I), 36); I = I + 1; local M = ToNumber(SubString(ByteString, I, I + L - 1), 36); I = I + L; return (M); end; C = Dictionary[K()]; E[1] = C; while (I < #ByteString) do local N = K(); if G[N] then D = G[N]; else D = C .. SubString(C, 1, 1); end; G[F] = C .. SubString(D, 1, 1); E[#E + 1], C, F = D, D, F + 1; end; return (Concatenate(E)); end)(PSU_BYTECODE), (1);`;
 
         // ---- Functions preamble (bit readers) ----
 
@@ -881,7 +881,7 @@ local Mode = ${toExpr('#')}; local function _R(...) return ({...}), Select(Mode,
 
         if (!this.settings.compressedOutput) vmTable = this.expandNumberStatements(vmTable);
 
-        let source = 'return (function(T, ...) local TEXT = "This file was obfuscated using PSU Obfuscator 4.0.A | https://www.psu.dev/ & discord.gg/psu"; '
+        let source = 'return (function(T, ...) local TEXT = "The File Was Obfuscate by Larpfuscator V1.0"; '
             + this.variables + this.functions + this.deserializer + this.vm;
         source += ` \nend)(({${vmTable}}), ...);`;
 
