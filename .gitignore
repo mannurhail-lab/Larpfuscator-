@@ -1,3 +1,4 @@
 luac.out
 *.bin
 *.obf.lua
+node_modules/

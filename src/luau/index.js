@@ -1,0 +1,161 @@
+// src/luau/index.js
+// Tahap 6: Public API terpadu untuk Luau VM Obfuscator (Tahap 1 -> Tahap 5).
+
+import { tokenize, LuauLexer, TokenType, LuauLexerError } from './lexer/index.js';
+import { parse, LuauParser, NodeType, LuauParseError } from './parser/index.js';
+import { compile, LuauCompiler, disassemble, OpCode, LuauCompileError } from './compiler/index.js';
+import { protect, DEFAULT_PROTECTION_OPTIONS } from './obfuscator/index.js';
+import { emitLuauVM, serializeBundle } from './vm/index.js';
+
+export const PRESETS = Object.freeze({
+    light: Object.freeze({
+        splitStrings: false,
+        splitPayload: false,
+        controlFlow: false,
+        deadBlocks: false,
+        opaquePredicates: false,
+        fakeConstants: 2,
+        shuffleConstants: true,
+        encryptStrings: true,
+        superOperators: false,
+        randomizeOpcodes: true,
+        encodeOperands: true,
+        stripUnusedOpcodes: true,
+        antiTamper: true,
+        antiHook: false,
+    }),
+    medium: Object.freeze({
+        splitStrings: true,
+        stringSplitMinLength: 5,
+        stringSplitMinParts: 2,
+        stringSplitMaxParts: 4,
+        splitPayload: true,
+        controlFlow: true,
+        deadBlocks: true,
+        maxDeadBlocks: 2,
+        opaquePredicates: true,
+        fakeConstants: 6,
+        shuffleConstants: true,
+        encryptStrings: true,
+        superOperators: true,
+        maxSuperOperators: 8,
+        minSuperOpFrequency: 2,
+        randomizeOpcodes: true,
+        encodeOperands: true,
+        stripUnusedOpcodes: true,
+        antiTamper: true,
+        antiHook: true,
+    }),
+    maximum: Object.freeze({
+        splitStrings: true,
+        stringSplitMinLength: 4,
+        stringSplitMinParts: 3,
+        stringSplitMaxParts: 6,
+        splitPayload: true,
+        controlFlow: true,
+        deadBlocks: true,
+        maxDeadBlocks: 6,
+        opaquePredicates: true,
+        fakeConstants: 16,
+        shuffleConstants: true,
+        encryptStrings: true,
+        superOperators: true,
+        maxSuperOperators: 16,
+        minSuperOpFrequency: 1,
+        randomizeOpcodes: true,
+        encodeOperands: true,
+        stripUnusedOpcodes: true,
+        antiTamper: true,
+        antiHook: true,
+    }),
+});
+
+/**
+ * Pipeline penuh Luau VM Obfuscator:
+ *   Luau Source -> Lexer -> Parser (AST) -> Compiler (Custom VM Bytecode)
+ *               -> VM Protection Passes -> Encrypted Binary Serializer
+ *               -> Standalone Polymorphic Luau VM Script.
+ *
+ * @param {string} source - Kode sumber Luau
+ * @param {object} [options]
+ * @param {'light'|'medium'|'maximum'} [options.preset='medium']
+ * @param {number} [options.seed]
+ * @param {boolean} [options.minify=true]
+ * @param {string} [options.watermark]
+ * @param {string} [options.chunkName='<main>']
+ */
+export function obfuscateLuau(source, options = {}) {
+    const presetName = options.preset || 'medium';
+    const presetConfig = PRESETS[presetName];
+    if (!presetConfig) {
+        throw new Error(`Unknown preset '${presetName}'. Valid presets: ${Object.keys(PRESETS).join(', ')}`);
+    }
+
+    const {
+        preset: _p,
+        minify = true,
+        watermark,
+        chunkName = '<main>',
+        ...overrides
+    } = options;
+
+    const proto = compile(source, { chunkName });
+    const protectionOptions = {
+        ...DEFAULT_PROTECTION_OPTIONS,
+        ...presetConfig,
+        ...overrides,
+    };
+
+    const bundle = protect(proto, protectionOptions);
+    const emitted = emitLuauVM(bundle, {
+        minify,
+        watermark,
+    });
+
+    return {
+        code: emitted.code,
+        seed: bundle.seed,
+        preset: presetName,
+        stats: {
+            ...bundle.stats,
+            rawBytecodeBytes: emitted.serialized.rawByteLength,
+            outputSizeChars: emitted.code.length,
+        },
+        serialized: emitted.serialized,
+        bundle,
+    };
+}
+
+/**
+ * Helper singkat yang langsung mengembalikan string kode Luau terobfuskasi.
+ * @param {string} source
+ * @param {object} [options]
+ */
+export function obfuscateLuauCode(source, options = {}) {
+    return obfuscateLuau(source, options).code;
+}
+
+export {
+    // Stage 1: Lexer
+    tokenize,
+    LuauLexer,
+    TokenType,
+    LuauLexerError,
+    // Stage 2: Parser
+    parse,
+    LuauParser,
+    NodeType,
+    LuauParseError,
+    // Stage 3: Compiler
+    compile,
+    LuauCompiler,
+    disassemble,
+    OpCode,
+    LuauCompileError,
+    // Stage 4: Obfuscator Passes
+    protect,
+    DEFAULT_PROTECTION_OPTIONS,
+    // Stage 5: Serializer & VM Emitter
+    serializeBundle,
+    emitLuauVM,
+};
