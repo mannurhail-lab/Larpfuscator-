@@ -27,6 +27,19 @@ Opsi:
       --no-minify            Generate kode VM dalam format rapi / readable
       --no-anti-tamper       Nonaktifkan cek integritas anti-tamper di VM
       --no-anti-hook         Nonaktifkan proteksi anti-hook (pcall/debug) di VM
+      --no-anti-beautify     Nonaktifkan proteksi anti-beautifier (line check)
+      --no-lazy-strings      Dekripsi string saat load (bukan on-demand)
+      --no-dynamic-opcodes   Nonaktifkan rolling opcode key per-PC
+      --no-decoy-handlers    Nonaktifkan handler opcode palsu di dispatch tree
+      --no-flatten-dispatch  Nonaktifkan Encrypted Dispatch State Machine (FSM)
+      --no-bind-key          Nonaktifkan silent checksum key-binding
+      --no-mba               Nonaktifkan MBA / split-constant operand decoding
+      --no-anti-env          Nonaktifkan proteksi anti-proxy/metatable environment
+      --no-wipe-payload      Nonaktifkan pembersihan buffer payload setelah load
+      --no-encrypt-registers Nonaktifkan affine register scrambling pada R[]
+      --no-multi-layer       Nonaktifkan 2-stage bootstrapper & Layer 2 envelope
+      --no-runtime-integrity Nonaktifkan mid-execution anti-hook heartbeat di loop VM
+      --no-hardened-fsm      Nonaktifkan S_BOOT prologue & decoy trap FSM
       --no-string-split      Nonaktifkan pemecahan konstanta string & payload
       --no-watermark         Hapus komentar watermark header
       --watermark <teks>     Ganti teks komentar watermark
@@ -46,6 +59,19 @@ function parseArgs(argv) {
         minify: true,
         antiTamper: true,
         antiHook: undefined,
+        antiBeautify: undefined,
+        lazyStrings: undefined,
+        dynamicOpcodes: undefined,
+        decoyHandlers: undefined,
+        flattenDispatch: undefined,
+        bindIntegrityKey: undefined,
+        mbaExpressions: undefined,
+        antiEnvTamper: undefined,
+        wipePayload: undefined,
+        encryptRegisters: undefined,
+        multiLayerStub: undefined,
+        runtimeIntegrity: undefined,
+        hardenedFsm: undefined,
         splitStrings: undefined,
         splitPayload: undefined,
         watermark: undefined,
@@ -87,6 +113,45 @@ function parseArgs(argv) {
                 break;
             case '--no-anti-hook':
                 opts.antiHook = false;
+                break;
+            case '--no-anti-beautify':
+                opts.antiBeautify = false;
+                break;
+            case '--no-lazy-strings':
+                opts.lazyStrings = false;
+                break;
+            case '--no-dynamic-opcodes':
+                opts.dynamicOpcodes = false;
+                break;
+            case '--no-decoy-handlers':
+                opts.decoyHandlers = false;
+                break;
+            case '--no-flatten-dispatch':
+                opts.flattenDispatch = false;
+                break;
+            case '--no-bind-key':
+                opts.bindIntegrityKey = false;
+                break;
+            case '--no-mba':
+                opts.mbaExpressions = false;
+                break;
+            case '--no-anti-env':
+                opts.antiEnvTamper = false;
+                break;
+            case '--no-wipe-payload':
+                opts.wipePayload = false;
+                break;
+            case '--no-encrypt-registers':
+                opts.encryptRegisters = false;
+                break;
+            case '--no-multi-layer':
+                opts.multiLayerStub = false;
+                break;
+            case '--no-runtime-integrity':
+                opts.runtimeIntegrity = false;
+                break;
+            case '--no-hardened-fsm':
+                opts.hardenedFsm = false;
                 break;
             case '--no-string-split':
                 opts.splitStrings = false;
@@ -177,6 +242,19 @@ function main() {
             chunkName: opts.input,
         };
         if (opts.antiHook !== undefined) callOpts.antiHook = opts.antiHook;
+        if (opts.antiBeautify !== undefined) callOpts.antiBeautify = opts.antiBeautify;
+        if (opts.lazyStrings !== undefined) callOpts.lazyStrings = opts.lazyStrings;
+        if (opts.dynamicOpcodes !== undefined) callOpts.dynamicOpcodes = opts.dynamicOpcodes;
+        if (opts.decoyHandlers !== undefined) callOpts.decoyHandlers = opts.decoyHandlers;
+        if (opts.flattenDispatch !== undefined) callOpts.flattenDispatch = opts.flattenDispatch;
+        if (opts.bindIntegrityKey !== undefined) callOpts.bindIntegrityKey = opts.bindIntegrityKey;
+        if (opts.mbaExpressions !== undefined) callOpts.mbaExpressions = opts.mbaExpressions;
+        if (opts.antiEnvTamper !== undefined) callOpts.antiEnvTamper = opts.antiEnvTamper;
+        if (opts.wipePayload !== undefined) callOpts.wipePayload = opts.wipePayload;
+        if (opts.encryptRegisters !== undefined) callOpts.encryptRegisters = opts.encryptRegisters;
+        if (opts.multiLayerStub !== undefined) callOpts.multiLayerStub = opts.multiLayerStub;
+        if (opts.runtimeIntegrity !== undefined) callOpts.runtimeIntegrity = opts.runtimeIntegrity;
+        if (opts.hardenedFsm !== undefined) callOpts.hardenedFsm = opts.hardenedFsm;
         if (opts.splitStrings !== undefined) callOpts.splitStrings = opts.splitStrings;
         if (opts.splitPayload !== undefined) callOpts.splitPayload = opts.splitPayload;
 
@@ -192,7 +270,7 @@ function main() {
                 `  strings split: ${s.stringsSplit}\n` +
                 `  blocks shuf  : ${s.blocksShuffled}\n` +
                 `  super-ops    : ${s.superOpCount}\n` +
-                `  virtual ops  : ${s.activeVirtualOpCount}\n` +
+                `  virtual ops  : ${s.activeVirtualOpCount} (decoy handlers: ${s.decoyHandlerCount})\n` +
                 `  enc strings  : ${s.encryptedStrings} (fake consts: ${s.fakeConstantsAdded})\n` +
                 `  bytecode     : ${s.rawBytecodeBytes} bytes | output: ${s.outputSizeChars} chars\n`
             );

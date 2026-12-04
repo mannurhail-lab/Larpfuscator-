@@ -27,10 +27,27 @@ export const DEFAULT_PROTECTION_OPTIONS = Object.freeze({
     maxSuperOperators: 12,
     minSuperOpFrequency: 2,
     randomizeOpcodes: true,      // acak nomor virtual opcode (1..254)
+    dynamicOpcodes: true,        // PC-dependent rolling opcode encryption per instruksi
+    decoyHandlers: true,         // sisipkan handler palsu di dispatch tree VM
+    maxDecoyHandlers: 8,
+    mutateHandlers: true,        // acak bentuk kode handler VM per build
+    lazyStrings: true,           // dekripsi string on-demand (anti constant dumper)
     encodeOperands: true,        // per-opcode operand bias encoding
     stripUnusedOpcodes: true,    // hanya sertakan handler opcode yang terpakai di VM
     antiTamper: true,            // cek integritas magic + checksum payload
     antiHook: true,              // proteksi VM anti-hook untuk pcall / xpcall / debug / builtins
+    antiBeautify: true,          // cek garis relative (menolak jika script minified di-beautify)
+    // Tier 2 Protections
+    flattenDispatch: true,       // Encrypted Dispatch State Machine (Control-Flow Flattening VM loop)
+    bindIntegrityKey: true,      // Silent checksum key-binding ke opcode k2 & string keySeed
+    mbaExpressions: true,        // Mixed Boolean-Arithmetic / split-constant operand decoding + polymorphic bxor
+    antiEnvTamper: true,         // Proteksi anti-proxy/metatable pada library bawaan & native check lanjutan
+    wipePayload: true,           // Hapus & nolkan buffer payload/kunci dari memori segera setelah load
+    // Tier 3 Protections
+    encryptRegisters: true,      // Enkripsi indeks register VM R[r] -> R[r*step+offset] (sparse hash file)
+    multiLayerStub: true,        // 2-stage shuffled builtin bootstrapper + Layer 2 transposition envelope
+    runtimeIntegrity: true,      // Periodic mid-execution anti-hook & debug.gethook heartbeat di dalam loop VM
+    hardenedFsm: true,           // FSM ber-prologue S_BOOT opaque + 2 decoy trap states
 });
 
 function cloneProto(proto) {
@@ -79,6 +96,7 @@ export function protect(input, userOptions = {}) {
         encryptedStrings: 0,
         superOpCount: 0,
         activeVirtualOpCount: 0,
+        decoyHandlerCount: 0,
     };
 
     // Pass 0: String Constant Splitting (pecah string panjang sebelum CFG & enkripsi)
@@ -104,6 +122,7 @@ export function protect(input, userOptions = {}) {
 
     stats.protectedInstructions = countInstructions(proto);
     stats.activeVirtualOpCount = poly.activeVirtualOps.length;
+    stats.decoyHandlerCount = poly.decoyHandlerCount;
 
     // Metadata anti-tamper & checksum kunci untuk Tahap 5 (VM Emitter)
     const antiTamper = options.antiTamper
@@ -126,6 +145,30 @@ export function protect(input, userOptions = {}) {
         errToken: `H${rng.int(100000, 999999)}`,
     };
 
+    // PC-dependent rolling opcode cipher (setiap instruksi di-XOR dengan kunci tergantung PC & protoId)
+    const opcodeCipher = {
+        enabled: Boolean(options.dynamicOpcodes),
+        k1: (rng.int(1, 63) * 2 + 1) & 0xff, // ganjil agar variasi per-PC maksimal
+        k2: rng.int(1, 255),
+        k3: (rng.int(1, 31) * 2 + 1) & 0xff,
+    };
+
+    // Tier 3: Affine Register Scrambling (mengubah register file R[] menjadi sparse hash table)
+    const registerCipher = {
+        enabled: Boolean(options.encryptRegisters),
+        step: rng.int(1, 9) * 2 + 1, // ganjil 3..19
+        offset: rng.int(117, 2999),
+    };
+
+    // Tier 3: Layer 2 Payload Transposition & Modular Substitution Envelope
+    const layer2Cipher = {
+        enabled: Boolean(options.multiLayerStub),
+        blockSize: rng.int(5, 13),
+        xorSalt: rng.int(17, 241),
+        mul: (rng.int(1, 31) * 2 + 1) & 0xff,
+        add: rng.int(3, 127),
+    };
+
     return {
         seed,
         options,
@@ -136,6 +179,9 @@ export function protect(input, userOptions = {}) {
             operandBiases: poly.operandBiases,
             activeVirtualOps: poly.activeVirtualOps,
             constantCipher,
+            opcodeCipher,
+            registerCipher,
+            layer2Cipher,
             superOperators,
             antiTamper,
             antiHook,
