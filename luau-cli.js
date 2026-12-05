@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import {
     obfuscateLuau,
+    minifyLuau,
     tokenize,
     parse,
     compile,
@@ -24,7 +25,11 @@ Opsi:
   -o, --output <file>        Simpan output ke file (default: stdout)
   -p, --preset <nama>        Preset proteksi: light | medium | maximum (default: medium)
   -s, --seed <angka>         Seed PRNG deterministik untuk build reproducible
+      --minify-only          Minify kode Luau saja (tanpa VM obfuscation)
+      --no-rename-locals     (--minify-only) Jangan rename nama variabel lokal
+      --preserve-lines       (--minify-only) Pertahankan pemisahan baris
       --no-minify            Generate kode VM dalam format rapi / readable
+      --no-compact-names     Pertahankan nama variabel obfuscated (lI1O0_) saat minify VM
       --no-anti-tamper       Nonaktifkan cek integritas anti-tamper di VM
       --no-anti-hook         Nonaktifkan proteksi anti-hook (pcall/debug) di VM
       --no-anti-beautify     Nonaktifkan proteksi anti-beautifier (line check)
@@ -57,6 +62,9 @@ function parseArgs(argv) {
         preset: 'medium',
         seed: undefined,
         minify: true,
+        compactNames: undefined,
+        renameLocals: true,
+        preserveLines: false,
         antiTamper: true,
         antiHook: undefined,
         antiBeautify: undefined,
@@ -105,8 +113,20 @@ function parseArgs(argv) {
                 opts.seed = parsed >>> 0;
                 break;
             }
+            case '--minify-only':
+                opts.mode = 'minify';
+                break;
+            case '--no-rename-locals':
+                opts.renameLocals = false;
+                break;
+            case '--preserve-lines':
+                opts.preserveLines = true;
+                break;
             case '--no-minify':
                 opts.minify = false;
+                break;
+            case '--no-compact-names':
+                opts.compactNames = false;
                 break;
             case '--no-anti-tamper':
                 opts.antiTamper = false;
@@ -219,6 +239,22 @@ function main() {
 
         const source = readSource(opts.input);
 
+        if (opts.mode === 'minify') {
+            const minRes = minifyLuau(source, {
+                renameLocals: opts.renameLocals,
+                preserveLines: opts.preserveLines,
+            });
+            writeResult(opts.output, minRes.code);
+            if (opts.stats) {
+                const ms = minRes.stats;
+                process.stderr.write(
+                    `[Larpfuscator Luau Minifier]\n` +
+                    `  size   : ${ms.originalSize} -> ${ms.minifiedSize} chars (${ms.ratio}%, saved ${ms.savedBytes})\n` +
+                    `  locals : ${ms.localsRenamed} renamed | tokens: ${ms.tokenCount}\n`
+                );
+            }
+            return;
+        }
         if (opts.mode === 'tokens') {
             writeResult(opts.output, JSON.stringify(tokenize(source), null, 2));
             return;
@@ -241,6 +277,7 @@ function main() {
             watermark: opts.watermark,
             chunkName: opts.input,
         };
+        if (opts.compactNames !== undefined) callOpts.compactNames = opts.compactNames;
         if (opts.antiHook !== undefined) callOpts.antiHook = opts.antiHook;
         if (opts.antiBeautify !== undefined) callOpts.antiBeautify = opts.antiBeautify;
         if (opts.lazyStrings !== undefined) callOpts.lazyStrings = opts.lazyStrings;

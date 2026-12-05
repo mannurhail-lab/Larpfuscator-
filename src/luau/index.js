@@ -6,6 +6,7 @@ import { parse, LuauParser, NodeType, LuauParseError } from './parser/index.js';
 import { compile, LuauCompiler, disassemble, OpCode, LuauCompileError } from './compiler/index.js';
 import { protect, DEFAULT_PROTECTION_OPTIONS } from './obfuscator/index.js';
 import { emitLuauVM, serializeBundle } from './vm/index.js';
+import { minifyLuau } from './minifier/index.js';
 
 export const PRESETS = Object.freeze({
     light: Object.freeze({
@@ -138,6 +139,7 @@ export function obfuscateLuau(source, options = {}) {
     const {
         preset: _p,
         minify = true,
+        compactNames,
         watermark,
         chunkName = '<main>',
         ...overrides
@@ -153,6 +155,7 @@ export function obfuscateLuau(source, options = {}) {
     const bundle = protect(proto, protectionOptions);
     const emitted = emitLuauVM(bundle, {
         minify,
+        compactNames,
         watermark,
     });
 
@@ -164,6 +167,7 @@ export function obfuscateLuau(source, options = {}) {
             ...bundle.stats,
             rawBytecodeBytes: emitted.serialized.rawByteLength,
             outputSizeChars: emitted.code.length,
+            minifyStats: emitted.minifyStats,
         },
         serialized: emitted.serialized,
         bundle,
@@ -202,4 +206,6 @@ export {
     // Stage 5: Serializer & VM Emitter
     serializeBundle,
     emitLuauVM,
+    // Minifier
+    minifyLuau,
 };

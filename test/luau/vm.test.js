@@ -464,9 +464,10 @@ test('Tier 1 Anti-Beautifier: passes minified & line-shifted script, blocks beau
     );
 
     // 4. Bahkan hanya memecah 1 baris di tengah body VM -> TETAP DITOLAK!
-    const bodyStart = code.indexOf('return (function');
+    const bodyStart = code.lastIndexOf('\n') + 1;
     const mid = bodyStart + Math.floor((code.length - bodyStart) / 2);
     const spaceNearMid = code.indexOf(' ', mid);
+    assert.ok(spaceNearMid > bodyStart, 'Should find a token separator space inside minified VM body');
     const singleSplit = code.slice(0, spaceNearMid) + '\n' + code.slice(spaceNearMid + 1);
     assert.throws(
         () => execInLua(singleSplit),
