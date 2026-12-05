@@ -5,6 +5,7 @@
 import { OpCode } from '../compiler/opcodes.js';
 import { SeededRng } from '../obfuscator/prng.js';
 import { serializeBundle } from './serializer.js';
+import { minifyLuau } from '../minifier/index.js';
 
 const RESERVED_LUAU = new Set([
     'and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function',
@@ -1155,20 +1156,25 @@ export function emitLuauVM(bundle, options = {}) {
     ].filter((l) => l !== null && l !== '');
 
     let code = lines.join('\n');
+    let minifyStats = null;
     if (minify) {
-        // Padatkan spasi dan semua newline (termasuk multi-line dispatchTree/antiTamper)
-        // menjadi satu baris tunggal agar output benar-benar minified & Anti-Beautifier akurat.
-        const bodyLines = watermark ? lines.slice(1) : lines;
-        const compacted = bodyLines
-            .flatMap((l) => l.split('\n'))
-            .map((l) => l.trim())
-            .filter(Boolean)
-            .join(' ');
-        code = watermark ? `${watermark}\n${compacted}` : compacted;
+        // Jalankan token-based Luau Minifier + scope-aware local renamer pada body VM
+        // agar seluruh spasi tidak perlu & nama helper internal (_chk, _pid, _toint, dll.)
+        // ikut di-minify menjadi 1 baris ultra-padat & Anti-Beautifier tetap akurat.
+        const bodySource = (watermark ? lines.slice(1) : lines).join('\n');
+        const compactNames = options.compactNames !== undefined ? Boolean(options.compactNames) : true;
+        const minRes = minifyLuau(bodySource, {
+            renameLocals: compactNames,
+            removeSemicolons: true,
+            preserveLines: false,
+        });
+        minifyStats = minRes.stats;
+        code = watermark ? `${watermark}\n${minRes.code}` : minRes.code;
     }
 
     return {
         code,
         serialized,
+        minifyStats,
     };
 }
